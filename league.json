@@ -27209,6 +27209,54 @@
        "scoreB": 117.6
       }
      ]
+    },
+    {
+     "id": "nm35v1of",
+     "weekNum": 10,
+     "games": [
+      {
+       "id": "z5j64mif",
+       "teamA": "Peyton",
+       "scoreA": 145.7,
+       "teamB": "Santino",
+       "scoreB": 95.15
+      },
+      {
+       "id": "lszn7nu4",
+       "teamA": "Cade",
+       "scoreA": 191.75,
+       "teamB": "Kyle",
+       "scoreB": 86.8
+      },
+      {
+       "id": "3baxxrxu",
+       "teamA": "Presley",
+       "scoreA": 127,
+       "teamB": "Marty",
+       "scoreB": 129.75
+      },
+      {
+       "id": "fo8lkzjr",
+       "teamA": "Dylan",
+       "scoreA": 130.95,
+       "teamB": "Chance",
+       "scoreB": 128.05
+      },
+      {
+       "id": "h3deyz7e",
+       "teamA": "Austin",
+       "scoreA": 99.8,
+       "teamB": "Caleb",
+       "scoreB": 194.6
+      },
+      {
+       "id": "y5ssaitg",
+       "teamA": "John",
+       "scoreA": 179.35,
+       "teamB": "Robbie",
+       "scoreB": 78.9
+      }
+     ]
     }
    ],
    "playoffBracket": {
