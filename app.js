@@ -10,6 +10,20 @@ const {
 // from league.json next to the page, is always read-only, and never saves.
 const IS_STATIC_SITE = !!window.FL_STATIC;
 
+// True on phone-sized screens; a few tables drop or shorten columns there so they fit without
+// sideways scrolling.
+const PHONE_QUERY = '(max-width: 640px)';
+function useIsPhone() {
+  const [isPhone, setIsPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const onChange = () => setIsPhone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isPhone;
+}
+
 // When the site was built, shown in US Eastern time. The America/New_York zone switches
 // between EST and EDT on the right dates by itself.
 function publishedText() {
@@ -245,8 +259,23 @@ const FONT_STYLES = `
 .fl-bmatch-name.tbd { color: var(--ink-faint); font-weight: 500; font-style: italic; }
 .fl-bmatch-divider { border-top: 1px solid var(--divider); margin: 2px 0; }
 .fl-bmatch-bye { text-align: center; font-family: 'Anton', sans-serif; font-size: 15px; color: var(--ink-faint); letter-spacing: 0.08em; padding: 6px 0; }
+.fl-root datalist { display: none; }
+.fl-btn { white-space: nowrap; }
+.fl-subtabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.fl-subtabs::-webkit-scrollbar { display: none; }
+.fl-subtab { white-space: nowrap; flex: 0 0 auto; }
 @media (max-width: 640px) {
   .fl-hide-mobile { display: none; }
+  .fl-root { padding: 14px 12px 48px !important; }
+  .fl-league-name { font-size: 24px !important; }
+  .fl-header-actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .fl-header-status { flex: 1 1 100%; text-align: left !important; order: 9; }
+  .fl-subtab { margin-right: 18px; font-size: 12px; padding: 9px 2px; }
+  .fl-panel { padding-left: 10px !important; padding-right: 10px !important; }
+  .fl-table th { padding: 6px 3px; font-size: 9.5px; letter-spacing: 0.03em; }
+  .fl-table td { padding: 6px 3px; font-size: 12px !important; }
+  .fl-table td .fl-field { font-size: 12px; }
+  .fl-btn { padding: 6px 10px; font-size: 11.5px; }
 }
 .fl-range { position: relative; height: 28px; margin: 4px 8px 0; cursor: pointer; touch-action: none; user-select: none; }
 .fl-range::before { content: ''; position: absolute; left: -12px; right: -12px; top: 0; bottom: 0; }
@@ -1703,7 +1732,7 @@ function FantasyLeagueTracker() {
       marginBottom: 2
     }
   }, "League record book"), /*#__PURE__*/React.createElement("input", {
-    className: "fl-field fl-display",
+    className: "fl-field fl-display fl-league-name",
     style: {
       fontSize: 30,
       padding: 0,
@@ -1716,6 +1745,7 @@ function FantasyLeagueTracker() {
     }),
     "aria-label": "League name"
   })), /*#__PURE__*/React.createElement("div", {
+    className: "fl-header-actions",
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -1750,7 +1780,7 @@ function FantasyLeagueTracker() {
     },
     onClick: () => setViewMode(v => !v)
   }, viewMode ? 'Edit mode' : 'Exit edit mode'), /*#__PURE__*/React.createElement("div", {
-    className: "fl-mono",
+    className: "fl-mono fl-header-status",
     style: {
       fontSize: 11,
       color: 'var(--ink-faint)',
@@ -1899,9 +1929,7 @@ function YearView({
       marginBottom: 18
     }
   }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex'
-    }
+    className: "fl-subtabs"
   }, /*#__PURE__*/React.createElement("button", {
     className: `fl-subtab${activeTab === 'standings' ? ' active' : ''}`,
     onClick: () => setActiveTab('standings')
@@ -1940,7 +1968,8 @@ function YearView({
     readOnly: readOnly
   }), activeTab === 'games' && /*#__PURE__*/React.createElement(GamesTab, {
     year: year,
-    updateLeague: updateLeague
+    updateLeague: updateLeague,
+    readOnly: readOnly
   }), activeTab === 'draft' && /*#__PURE__*/React.createElement(DraftTab, {
     year: year,
     updateLeague: updateLeague
@@ -2346,6 +2375,7 @@ function StandingsTab({
   });
   const [showChart, setShowChart] = useState(false);
   const [showWeekBar, setShowWeekBar] = useState(false);
+  const isPhone = useIsPhone();
   const sortLeagueBy = field => setLeagueSort(cur => cur.field === field ? {
     field,
     dir: cur.dir === 'asc' ? 'desc' : 'asc'
@@ -2514,6 +2544,12 @@ function StandingsTab({
     statFor,
     winPctFor
   } = computeRanks(standingsYear, tiebreaker);
+  // On a phone in View mode the tables drop what they can spare: the division rank (rows are
+  // already in that order), the edit column, and ties when nobody has one.
+  const compact = isPhone && readOnly;
+  const showTies = !compact || year.divisions.some(d => d.teams.some(t => t.name && statFor(t.name).ties));
+  const showDivRank = !compact;
+  const showEditCol = !readOnly;
   return /*#__PURE__*/React.createElement("div", null, showWeekSlider && /*#__PURE__*/React.createElement("div", {
     className: "fl-panel",
     style: {
@@ -2735,41 +2771,41 @@ function StandingsTab({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 560
+      minWidth: compact ? 0 : 560
     }
   }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 52
+      width: compact ? 34 : 52
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 92
+      width: compact ? 78 : 92
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: compact ? 26 : 40
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: compact ? 26 : 40
+    }
+  }), showTies && /*#__PURE__*/React.createElement("col", {
+    style: {
+      width: compact ? 26 : 40
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: compact ? 44 : 60
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 60
+      width: compact ? 60 : 96
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 96
+      width: compact ? 60 : 96
     }
-  }), /*#__PURE__*/React.createElement("col", {
-    style: {
-      width: 96
-    }
-  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, [['Lg rk', 'rank'], ['Team', 'name'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].map(([label, field]) => /*#__PURE__*/React.createElement(SortableTh, {
+  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, [['Lg rk', 'rank'], ['Team', 'name'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].filter(([, field]) => showTies || field !== 'ties').map(([label, field]) => /*#__PURE__*/React.createElement(SortableTh, {
     key: field,
     label: label,
     field: field,
@@ -2828,7 +2864,7 @@ function StandingsTab({
         fontSize: 13,
         fontWeight: 600
       }
-    }, s.losses), /*#__PURE__*/React.createElement("td", {
+    }, s.losses), showTies && /*#__PURE__*/React.createElement("td", {
       className: "fl-mono",
       style: {
         textAlign: 'center',
@@ -2894,57 +2930,57 @@ function StandingsTab({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 620
+      minWidth: compact ? 0 : 620
     }
-  }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
+  }, /*#__PURE__*/React.createElement("colgroup", null, showDivRank && /*#__PURE__*/React.createElement("col", {
     style: {
       width: 52
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 52
+      width: compact ? 34 : 52
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 92
+      width: compact ? 78 : 92
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: compact ? 26 : 40
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: compact ? 26 : 40
+    }
+  }), showTies && /*#__PURE__*/React.createElement("col", {
+    style: {
+      width: compact ? 26 : 40
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: compact ? 44 : 60
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 60
+      width: compact ? 60 : 96
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 96
+      width: compact ? 60 : 96
     }
-  }), /*#__PURE__*/React.createElement("col", {
-    style: {
-      width: 96
-    }
-  }), /*#__PURE__*/React.createElement("col", {
+  }), showEditCol && /*#__PURE__*/React.createElement("col", {
     style: {
       width: 32
     }
-  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Div rk"), /*#__PURE__*/React.createElement("th", null, "Lg rk"), /*#__PURE__*/React.createElement("th", {
+  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, showDivRank && /*#__PURE__*/React.createElement("th", null, "Div rk"), /*#__PURE__*/React.createElement("th", null, "Lg rk"), /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"
-  }, "Team"), /*#__PURE__*/React.createElement("th", null, "W"), /*#__PURE__*/React.createElement("th", null, "L"), /*#__PURE__*/React.createElement("th", null, "T"), /*#__PURE__*/React.createElement("th", null, "Win%"), /*#__PURE__*/React.createElement("th", null, "PF"), /*#__PURE__*/React.createElement("th", null, "PA"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, [...div.teams].sort((a, b) => (divRank[a.id] || 999) - (divRank[b.id] || 999)).map(t => {
+  }, "Team"), /*#__PURE__*/React.createElement("th", null, "W"), /*#__PURE__*/React.createElement("th", null, "L"), showTies && /*#__PURE__*/React.createElement("th", null, "T"), /*#__PURE__*/React.createElement("th", null, "Win%"), /*#__PURE__*/React.createElement("th", null, "PF"), /*#__PURE__*/React.createElement("th", null, "PA"), showEditCol && /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, [...div.teams].sort((a, b) => (divRank[a.id] || 999) - (divRank[b.id] || 999)).map(t => {
     const s = statFor(t.name);
     const dRank = t.name ? divRank[t.id] : null;
     const lRank = t.name ? leagueRank[t.id] : null;
     return /*#__PURE__*/React.createElement("tr", {
       key: t.id
-    }, /*#__PURE__*/React.createElement("td", {
+    }, showDivRank && /*#__PURE__*/React.createElement("td", {
       className: "fl-mono",
       style: {
         textAlign: 'center',
@@ -2960,12 +2996,7 @@ function StandingsTab({
         fontWeight: 700,
         color: lRank === 1 ? 'var(--gold)' : 'var(--ink)'
       }
-    }, lRank || '-'), /*#__PURE__*/React.createElement("td", {
-      style: {
-        minWidth: 92,
-        width: 92
-      }
-    }, /*#__PURE__*/React.createElement("select", {
+    }, lRank || '-'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("select", {
       className: "fl-field fl-field-name",
       style: {
         cursor: 'pointer'
@@ -2991,7 +3022,7 @@ function StandingsTab({
         fontSize: 13,
         fontWeight: 600
       }
-    }, s.losses), /*#__PURE__*/React.createElement("td", {
+    }, s.losses), showTies && /*#__PURE__*/React.createElement("td", {
       className: "fl-mono",
       style: {
         textAlign: 'center',
@@ -3019,7 +3050,7 @@ function StandingsTab({
         fontSize: 13,
         fontWeight: 600
       }
-    }, formatScore(s.pa)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
+    }, formatScore(s.pa)), showEditCol && /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
       className: "fl-icon-btn",
       onClick: () => removeTeam(div.id, t.id),
       "aria-label": "Delete team"
@@ -3061,9 +3092,14 @@ function StandingsTab({
 }
 function GamesTab({
   year,
-  updateLeague
+  updateLeague,
+  readOnly
 }) {
   const teamNames = getYearTeamNames(year);
+  // Phones in View mode: no spacer/delete columns and narrower team columns, so it fits.
+  const compact = useIsPhone() && readOnly;
+  const teamW = compact ? 96 : 150;
+  const scoreW = compact ? 62 : 72;
   const [setupWeeks, setSetupWeeks] = useState('13');
   const [setupGamesPerWeek, setSetupGamesPerWeek] = useState('5');
   const createWeeks = () => {
@@ -3262,40 +3298,40 @@ function GamesTab({
     className: "fl-table fl-gamelog-table",
     style: {
       tableLayout: 'fixed',
-      width: 508,
+      width: compact ? 2 * teamW + 2 * scoreW : 508,
       margin: '0 auto'
     }
-  }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
+  }, /*#__PURE__*/React.createElement("colgroup", null, !compact && /*#__PURE__*/React.createElement("col", {
     style: {
       width: 32
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 150
+      width: teamW
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 72
+      width: scoreW
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 72
+      width: scoreW
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 150
+      width: teamW
     }
-  }), /*#__PURE__*/React.createElement("col", {
+  }), !compact && /*#__PURE__*/React.createElement("col", {
     style: {
       width: 32
     }
-  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null), /*#__PURE__*/React.createElement("th", {
+  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, !compact && /*#__PURE__*/React.createElement("th", null), /*#__PURE__*/React.createElement("th", {
     style: {
       textAlign: 'right'
     }
   }, "Team"), /*#__PURE__*/React.createElement("th", null, "Score"), /*#__PURE__*/React.createElement("th", null, "Score"), /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"
-  }, "Team"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, week.games.map(g => {
+  }, "Team"), !compact && /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, week.games.map(g => {
     const scoreA = Number(g.scoreA) || 0;
     const scoreB = Number(g.scoreB) || 0;
     const aWin = scoreA > scoreB;
@@ -3310,7 +3346,7 @@ function GamesTab({
     const optionsForB = teamNames.filter(n => n === g.teamB || !usedInWeek.has(n) && n !== g.teamA);
     return /*#__PURE__*/React.createElement("tr", {
       key: g.id
-    }, /*#__PURE__*/React.createElement("td", null), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("select", {
+    }, !compact && /*#__PURE__*/React.createElement("td", null), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("select", {
       className: "fl-field fl-field-name fl-select-right",
       style: {
         cursor: 'pointer',
@@ -3350,7 +3386,7 @@ function GamesTab({
     }, "Team"), optionsForB.map(n => /*#__PURE__*/React.createElement("option", {
       key: n,
       value: n
-    }, n)))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
+    }, n)))), !compact && /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
       className: "fl-icon-btn",
       onClick: () => removeGame(week.id, g.id),
       "aria-label": "Delete game"
@@ -4678,6 +4714,7 @@ function computeTeamDraft(year, team) {
 function TeamDraftTable({
   picks
 }) {
+  const isPhone = useIsPhone();
   if (picks.length === 0) return /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12.5,
@@ -4691,24 +4728,24 @@ function TeamDraftTable({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 380,
+      minWidth: isPhone ? 0 : 380,
       maxWidth: 520
     }
   }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 90
+      width: isPhone ? 78 : 90
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 200
+      width: isPhone ? undefined : 200
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 56
+      width: isPhone ? 44 : 56
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 56
+      width: isPhone ? 44 : 56
     }
   })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Pick"), /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"
@@ -5147,9 +5184,15 @@ function TeamsTab({
 
 // A team's games for one season (regular season, then playoffs), as listed by
 // computeTeamSchedule and computeTeamPlayoffSchedule.
+const SHORT_ROUND_LABELS = {
+  Quarterfinals: 'QF',
+  Semifinals: 'SF',
+  Championship: 'Final'
+};
 function ScheduleTable({
   schedule
 }) {
+  const isPhone = useIsPhone();
   if (schedule.length === 0) {
     return /*#__PURE__*/React.createElement("div", {
       style: {
@@ -5181,32 +5224,32 @@ function ScheduleTable({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 460,
+      minWidth: isPhone ? 0 : 460,
       maxWidth: 590
     }
   }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 96
+      width: isPhone ? 52 : 96
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 110
+      width: isPhone ? 76 : 110
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 130
+      width: isPhone ? 112 : 130
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 60
+      width: isPhone ? 40 : 60
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 70
+      width: isPhone ? 46 : 70
     }
   })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Week"), /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"
-  }, "Opponent"), /*#__PURE__*/React.createElement("th", null, "Score"), /*#__PURE__*/React.createElement("th", null, "Result"), /*#__PURE__*/React.createElement("th", null, "Record"))), /*#__PURE__*/React.createElement("tbody", null, schedule.map((row, i) => /*#__PURE__*/React.createElement("tr", {
+  }, isPhone ? 'Opp' : 'Opponent'), /*#__PURE__*/React.createElement("th", null, "Score"), /*#__PURE__*/React.createElement("th", null, isPhone ? 'W/L' : 'Result'), /*#__PURE__*/React.createElement("th", null, isPhone ? 'Rec' : 'Record'))), /*#__PURE__*/React.createElement("tbody", null, schedule.map((row, i) => /*#__PURE__*/React.createElement("tr", {
     key: i,
     style: row.isPlayoff ? {
       background: 'var(--gold-bg)'
@@ -5217,7 +5260,7 @@ function ScheduleTable({
       textAlign: 'center',
       fontSize: 12.5
     }
-  }, row.weekLabel), /*#__PURE__*/React.createElement("td", {
+  }, isPhone ? SHORT_ROUND_LABELS[row.weekLabel] || row.weekLabel.replace(/^Week /, 'Wk ').replace(/^Round /, 'R') : row.weekLabel), /*#__PURE__*/React.createElement("td", {
     style: {
       fontSize: 13,
       fontWeight: 600
@@ -5226,9 +5269,10 @@ function ScheduleTable({
     className: "fl-mono",
     style: {
       textAlign: 'center',
-      fontSize: 12.5
+      fontSize: 12.5,
+      whiteSpace: 'nowrap'
     }
-  }, row.isBye || row.isUpcoming ? '—' : `${formatScore(row.own)} - ${formatScore(row.opp)}`), /*#__PURE__*/React.createElement("td", {
+  }, row.isBye || row.isUpcoming ? '—' : `${formatScore(row.own)}${isPhone ? '-' : ' - '}${formatScore(row.opp)}`), /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -5394,11 +5438,76 @@ function SortableTh({
 function SeasonSuperlatives({
   league
 }) {
+  const isPhone = useIsPhone();
   const seasons = [...league.years].sort((a, b) => a.year - b.year);
   if (seasons.length === 0) return /*#__PURE__*/React.createElement("div", {
     className: "fl-empty"
   }, "No seasons yet.");
   const columns = [['Champion', s => [s.champion]], ['Runner-up', s => [s.runnerUp]], ['Highest season scorer', s => [s.highScorer, s.highScorer && `${formatScore(s.highScorerPf)} pts`]], ['Highest single game', s => [s.highGame && s.highGame.name, s.highGame && `${formatScore(s.highGame.score)} pts (${s.highGame.label})`]], ['Last place', s => [s.lastPlace]], ['Lowest season scorer', s => [s.lowScorer, s.lowScorer && `${formatScore(s.lowScorerPf)} pts`]], ['Lowest single game', s => [s.lowGame && s.lowGame.name, s.lowGame && `${formatScore(s.lowGame.score)} pts (${s.lowGame.label})`]]];
+
+  // Phones: one card per season (newest first) instead of a very wide table.
+  if (isPhone) {
+    return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 11,
+        color: 'var(--ink-faint)',
+        marginBottom: 8
+      }
+    }, "The same superlatives shown on each season's Stats tab. A dash means it isn't decided yet."), [...seasons].reverse().map(y => {
+      const s = computeSeasonStats(y);
+      return /*#__PURE__*/React.createElement("div", {
+        key: y.id,
+        className: "fl-panel fl-panel-raised",
+        style: {
+          padding: '10px 12px',
+          marginBottom: 10
+        }
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "fl-display",
+        style: {
+          fontSize: 17,
+          marginBottom: 6
+        }
+      }, y.year), columns.map(([label, get]) => {
+        const [name, detail] = get(s);
+        return /*#__PURE__*/React.createElement("div", {
+          key: label,
+          style: {
+            display: 'flex',
+            gap: 10,
+            padding: '4px 0',
+            borderTop: '1px solid var(--divider)',
+            alignItems: 'baseline'
+          }
+        }, /*#__PURE__*/React.createElement("div", {
+          style: {
+            flex: '0 0 116px',
+            fontSize: 10,
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            color: 'var(--ink-faint)'
+          }
+        }, label), /*#__PURE__*/React.createElement("div", {
+          style: {
+            minWidth: 0
+          }
+        }, /*#__PURE__*/React.createElement("span", {
+          style: {
+            fontSize: 13,
+            fontWeight: 700,
+            color: name ? 'var(--ink)' : 'var(--ink-faint)'
+          }
+        }, name || '—'), detail && /*#__PURE__*/React.createElement("span", {
+          className: "fl-mono",
+          style: {
+            fontSize: 11,
+            color: 'var(--ink-soft)',
+            marginLeft: 6
+          }
+        }, detail)));
+      }));
+    }));
+  }
   return /*#__PURE__*/React.createElement("div", {
     className: "fl-panel fl-panel-raised",
     style: {
@@ -6938,12 +7047,21 @@ function computeTeamSeasons(league, team) {
     }];
   });
 }
+
+// Shorter playoff results for phones: "Lost in Quarterfinals" -> "Lost QF".
+function shortPlayoffResult(p) {
+  if (p === 'Missed playoffs') return 'Missed';
+  if (p === 'Season in progress') return 'In progress';
+  const m = /^Lost in (.+)$/.exec(p);
+  return m ? `Lost ${SHORT_ROUND_LABELS[m[1]] || m[1].replace(/^Round /, 'R')}` : p;
+}
 function TeamSeasonsTable({
   seasons,
   league,
   team
 }) {
   const [openYear, setOpenYear] = useState(null);
+  const isPhone = useIsPhone();
   const resultColor = p => p === 'Champion' ? 'var(--gold)' : p === 'Runner-up' ? 'var(--turf-dark)' : p === 'Missed playoffs' ? 'var(--ink-faint)' : 'var(--ink)';
   return /*#__PURE__*/React.createElement("div", {
     className: "fl-panel fl-panel-raised",
@@ -6968,11 +7086,11 @@ function TeamSeasonsTable({
   }, /*#__PURE__*/React.createElement("table", {
     className: "fl-table",
     style: {
-      minWidth: 640
+      minWidth: isPhone ? 0 : 640
     }
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"
-  }, "Season"), /*#__PURE__*/React.createElement("th", null, "Record"), /*#__PURE__*/React.createElement("th", null, "Win%"), /*#__PURE__*/React.createElement("th", null, "PF"), /*#__PURE__*/React.createElement("th", null, "PA"), /*#__PURE__*/React.createElement("th", null, "Division"), /*#__PURE__*/React.createElement("th", null, "League"), /*#__PURE__*/React.createElement("th", null, "Seed"), /*#__PURE__*/React.createElement("th", {
+  }, "Season"), /*#__PURE__*/React.createElement("th", null, "Record"), !isPhone && /*#__PURE__*/React.createElement("th", null, "Win%"), /*#__PURE__*/React.createElement("th", null, "PF"), !isPhone && /*#__PURE__*/React.createElement("th", null, "PA"), /*#__PURE__*/React.createElement("th", null, isPhone ? 'Div' : 'Division'), /*#__PURE__*/React.createElement("th", null, isPhone ? 'Lg' : 'League'), /*#__PURE__*/React.createElement("th", null, "Seed"), /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"
   }, "Playoffs"))), /*#__PURE__*/React.createElement("tbody", null, seasons.map(s => /*#__PURE__*/React.createElement(React.Fragment, {
     key: s.year
@@ -7006,7 +7124,7 @@ function TeamSeasonsTable({
       fontSize: 12.5,
       fontWeight: 700
     }
-  }, `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}`), /*#__PURE__*/React.createElement("td", {
+  }, `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}`), !isPhone && /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -7018,7 +7136,7 @@ function TeamSeasonsTable({
       textAlign: 'center',
       fontSize: 12.5
     }
-  }, formatScore(s.pf)), /*#__PURE__*/React.createElement("td", {
+  }, formatScore(s.pf)), !isPhone && /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -7031,14 +7149,14 @@ function TeamSeasonsTable({
       fontSize: 12.5
     },
     title: s.divName
-  }, s.divRank ? `${ordinal(s.divRank)} of ${s.divTeams}` : '—'), /*#__PURE__*/React.createElement("td", {
+  }, s.divRank ? isPhone ? ordinal(s.divRank) : `${ordinal(s.divRank)} of ${s.divTeams}` : '—'), /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
       fontSize: 12.5,
       fontWeight: 700
     }
-  }, s.leagueRank ? `${ordinal(s.leagueRank)} of ${s.leagueTeams}` : '—'), /*#__PURE__*/React.createElement("td", {
+  }, s.leagueRank ? isPhone ? ordinal(s.leagueRank) : `${ordinal(s.leagueRank)} of ${s.leagueTeams}` : '—'), /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -7048,12 +7166,13 @@ function TeamSeasonsTable({
     style: {
       fontSize: 12.5,
       fontWeight: 700,
-      color: resultColor(s.playoffs)
+      color: resultColor(s.playoffs),
+      whiteSpace: 'nowrap'
     }
-  }, s.playoffs)), openYear === s.year && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
-    colSpan: 9,
+  }, isPhone ? shortPlayoffResult(s.playoffs) : s.playoffs)), openYear === s.year && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: isPhone ? 7 : 9,
     style: {
-      padding: '4px 8px 12px 22px',
+      padding: isPhone ? '4px 0 10px' : '4px 8px 12px 22px',
       background: 'var(--panel)'
     }
   }, /*#__PURE__*/React.createElement(ScheduleTable, {
@@ -7065,6 +7184,7 @@ function MatchupHistory({
   team,
   opponent
 }) {
+  const isPhone = useIsPhone();
   if (games.length === 0) {
     return /*#__PURE__*/React.createElement("div", {
       style: {
@@ -7099,13 +7219,14 @@ function MatchupHistory({
     style: {
       fontSize: 12
     }
-  }, g.label), /*#__PURE__*/React.createElement("td", {
+  }, isPhone ? SHORT_ROUND_LABELS[g.label] || g.label.replace(/^Week /, 'Wk ') : g.label), /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
-      fontSize: 12
+      fontSize: 12,
+      whiteSpace: 'nowrap'
     }
-  }, team, " ", formatScore(g.own), " \u2013 ", formatScore(g.opp), " ", opponent), /*#__PURE__*/React.createElement("td", {
+  }, isPhone ? `${formatScore(g.own)} – ${formatScore(g.opp)}` : `${team} ${formatScore(g.own)} – ${formatScore(g.opp)} ${opponent}`), /*#__PURE__*/React.createElement("td", {
     style: {
       fontSize: 12,
       fontWeight: 800,
@@ -7124,12 +7245,15 @@ function TeamCareerStats({
     dir: 'asc'
   });
   const [openOpponent, setOpenOpponent] = useState(null);
+  const isPhone = useIsPhone();
   const team = selected && allTeams.includes(selected) ? selected : allTeams[0];
   if (!team) return /*#__PURE__*/React.createElement("div", {
     className: "fl-empty"
   }, "No teams yet.");
   const career = computeAllTimeStandings(league, mode).find(r => r.name === team);
   const h2h = computeHeadToHead(league, team, mode);
+  // The T column only shows when there's a tie to show (always on wider screens).
+  const h2hTies = !isPhone || h2h.some(r => r.ties);
   const seasonsPlayed = (computeAllTimeStandings(league, 'combined').find(r => r.name === team) || {
     seasons: 0
   }).seasons;
@@ -7293,41 +7417,41 @@ function TeamCareerStats({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 560
+      minWidth: isPhone ? 0 : 560
     }
   }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 110
+      width: isPhone ? 80 : 110
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 58
+      width: isPhone ? 28 : 58
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 44
+      width: isPhone ? 28 : 44
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 44
+      width: isPhone ? 28 : 44
+    }
+  }), h2hTies && /*#__PURE__*/React.createElement("col", {
+    style: {
+      width: isPhone ? 26 : 44
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 44
+      width: isPhone ? 44 : 62
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 62
+      width: isPhone ? 60 : 96
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 96
+      width: isPhone ? 60 : 96
     }
-  }), /*#__PURE__*/React.createElement("col", {
-    style: {
-      width: 96
-    }
-  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, [['Opponent', 'name'], ['Games', 'games'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].map(([label, field]) => /*#__PURE__*/React.createElement(SortableTh, {
+  })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, [[isPhone ? 'Opp' : 'Opponent', 'name'], [isPhone ? 'G' : 'Games', 'games'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].filter(([, field]) => h2hTies || field !== 'ties').map(([label, field]) => /*#__PURE__*/React.createElement(SortableTh, {
     key: field,
     label: label,
     field: field,
@@ -7379,7 +7503,7 @@ function TeamCareerStats({
       fontSize: 13,
       fontWeight: 700
     }
-  }, r.losses), /*#__PURE__*/React.createElement("td", {
+  }, r.losses), h2hTies && /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -7406,9 +7530,9 @@ function TeamCareerStats({
       fontSize: 13
     }
   }, formatScore(r.pa))), openOpponent === r.name && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
-    colSpan: 8,
+    colSpan: h2hTies ? 8 : 7,
     style: {
-      padding: '4px 8px 12px 22px',
+      padding: isPhone ? '4px 0 10px' : '4px 8px 12px 22px',
       background: 'var(--panel)'
     }
   }, /*#__PURE__*/React.createElement(MatchupHistory, {
@@ -7574,6 +7698,7 @@ function CareerStatsTab({
   const [sortDir, setSortDir] = useState('desc');
   const [standingsMode, setStandingsMode] = useState('combined');
   const [leagueSub, setLeagueSub] = useState('superlatives');
+  const isPhone = useIsPhone();
   // All-Time Standings season range; null means every season.
   const [yearRange, setYearRange] = useState(null);
   const seasonYears = Array.from(new Set(league.years.map(y => y.year))).sort((a, b) => a - b);
@@ -7593,14 +7718,15 @@ function CareerStatsTab({
       setSortDir(field === 'name' ? 'asc' : 'desc');
     }
   };
+  const allTimeTies = !isPhone || allTime.some(r => r.ties);
   const sortedAllTime = [...allTime].sort((a, b) => {
     let cmp;
     if (sortField === 'name') cmp = a.name.localeCompare(b.name);else cmp = a[sortField] - b[sortField];
     return sortDir === 'asc' ? cmp : -cmp;
   });
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "fl-subtabs",
     style: {
-      display: 'flex',
       borderBottom: '1.5px solid var(--divider)',
       marginBottom: 18
     }
@@ -7637,7 +7763,7 @@ function CareerStatsTab({
       borderRadius: 3,
       overflow: 'hidden'
     }
-  }, [['combined', 'Regular season + playoffs'], ['regular', 'Regular season'], ['playoffs', 'Playoffs']].map(([mode, label], i) => /*#__PURE__*/React.createElement("button", {
+  }, (isPhone ? [['combined', 'All games'], ['regular', 'Regular'], ['playoffs', 'Playoffs']] : [['combined', 'Regular season + playoffs'], ['regular', 'Regular season'], ['playoffs', 'Playoffs']]).map(([mode, label], i) => /*#__PURE__*/React.createElement("button", {
     key: mode,
     className: "fl-keep-in-view",
     onClick: () => setStandingsMode(mode),
@@ -7675,37 +7801,37 @@ function CareerStatsTab({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 560
+      minWidth: isPhone ? 0 : 560
     }
   }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 100
+      width: isPhone ? 70 : 100
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 70
+      width: isPhone ? 34 : 70
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: isPhone ? 32 : 40
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: isPhone ? 32 : 40
+    }
+  }), allTimeTies && /*#__PURE__*/React.createElement("col", {
+    style: {
+      width: isPhone ? 26 : 40
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 40
+      width: isPhone ? 44 : 60
     }
   }), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 60
+      width: isPhone ? 66 : 96
     }
-  }), /*#__PURE__*/React.createElement("col", {
-    style: {
-      width: 96
-    }
-  }), /*#__PURE__*/React.createElement("col", {
+  }), !isPhone && /*#__PURE__*/React.createElement("col", {
     style: {
       width: 96
     }
@@ -7717,7 +7843,7 @@ function CareerStatsTab({
     onSort: handleSort,
     alignLeft: true
   }), /*#__PURE__*/React.createElement(SortableTh, {
-    label: standingsMode === 'playoffs' ? 'Playoff apps' : 'Seasons',
+    label: isPhone ? standingsMode === 'playoffs' ? 'Apps' : 'Szn' : standingsMode === 'playoffs' ? 'Playoff apps' : 'Seasons',
     field: "seasons",
     sortField: sortField,
     sortDir: sortDir,
@@ -7734,7 +7860,7 @@ function CareerStatsTab({
     sortField: sortField,
     sortDir: sortDir,
     onSort: handleSort
-  }), /*#__PURE__*/React.createElement(SortableTh, {
+  }), allTimeTies && /*#__PURE__*/React.createElement(SortableTh, {
     label: "T",
     field: "ties",
     sortField: sortField,
@@ -7752,7 +7878,7 @@ function CareerStatsTab({
     sortField: sortField,
     sortDir: sortDir,
     onSort: handleSort
-  }), /*#__PURE__*/React.createElement(SortableTh, {
+  }), !isPhone && /*#__PURE__*/React.createElement(SortableTh, {
     label: "PA",
     field: "pa",
     sortField: sortField,
@@ -7784,7 +7910,7 @@ function CareerStatsTab({
       textAlign: 'center',
       fontSize: 13
     }
-  }, r.losses), /*#__PURE__*/React.createElement("td", {
+  }, r.losses), allTimeTies && /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -7802,7 +7928,7 @@ function CareerStatsTab({
       textAlign: 'center',
       fontSize: 13
     }
-  }, formatScore(r.pf)), /*#__PURE__*/React.createElement("td", {
+  }, formatScore(r.pf)), !isPhone && /*#__PURE__*/React.createElement("td", {
     className: "fl-mono",
     style: {
       textAlign: 'center',
@@ -7819,15 +7945,15 @@ function CareerStatsTab({
     className: "fl-table",
     style: {
       tableLayout: 'fixed',
-      minWidth: 480
+      minWidth: isPhone ? 0 : 480
     }
   }, /*#__PURE__*/React.createElement("colgroup", null, /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 100
+      width: isPhone ? 74 : 100
     }
   }), /*#__PURE__*/React.createElement("col", null), /*#__PURE__*/React.createElement("col", {
     style: {
-      width: 70
+      width: isPhone ? 48 : 70
     }
   })), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     className: "fl-th-left"

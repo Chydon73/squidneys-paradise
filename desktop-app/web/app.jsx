@@ -4,6 +4,20 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 // from league.json next to the page, is always read-only, and never saves.
 const IS_STATIC_SITE = !!window.FL_STATIC;
 
+// True on phone-sized screens; a few tables drop or shorten columns there so they fit without
+// sideways scrolling.
+const PHONE_QUERY = '(max-width: 640px)';
+function useIsPhone() {
+  const [isPhone, setIsPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const onChange = () => setIsPhone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isPhone;
+}
+
 // When the site was built, shown in US Eastern time. The America/New_York zone switches
 // between EST and EDT on the right dates by itself.
 function publishedText() {
@@ -219,8 +233,23 @@ const FONT_STYLES = `
 .fl-bmatch-name.tbd { color: var(--ink-faint); font-weight: 500; font-style: italic; }
 .fl-bmatch-divider { border-top: 1px solid var(--divider); margin: 2px 0; }
 .fl-bmatch-bye { text-align: center; font-family: 'Anton', sans-serif; font-size: 15px; color: var(--ink-faint); letter-spacing: 0.08em; padding: 6px 0; }
+.fl-root datalist { display: none; }
+.fl-btn { white-space: nowrap; }
+.fl-subtabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.fl-subtabs::-webkit-scrollbar { display: none; }
+.fl-subtab { white-space: nowrap; flex: 0 0 auto; }
 @media (max-width: 640px) {
   .fl-hide-mobile { display: none; }
+  .fl-root { padding: 14px 12px 48px !important; }
+  .fl-league-name { font-size: 24px !important; }
+  .fl-header-actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .fl-header-status { flex: 1 1 100%; text-align: left !important; order: 9; }
+  .fl-subtab { margin-right: 18px; font-size: 12px; padding: 9px 2px; }
+  .fl-panel { padding-left: 10px !important; padding-right: 10px !important; }
+  .fl-table th { padding: 6px 3px; font-size: 9.5px; letter-spacing: 0.03em; }
+  .fl-table td { padding: 6px 3px; font-size: 12px !important; }
+  .fl-table td .fl-field { font-size: 12px; }
+  .fl-btn { padding: 6px 10px; font-size: 11.5px; }
 }
 .fl-range { position: relative; height: 28px; margin: 4px 8px 0; cursor: pointer; touch-action: none; user-select: none; }
 .fl-range::before { content: ''; position: absolute; left: -12px; right: -12px; top: 0; bottom: 0; }
@@ -1450,14 +1479,14 @@ function FantasyLeagueTracker() {
         <div style={{ flex: '1 1 260px', minWidth: 0 }}>
           <div style={{ fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-faint)', marginBottom: 2 }}>League record book</div>
           <input
-            className="fl-field fl-display"
+            className="fl-field fl-display fl-league-name"
             style={{ fontSize: 30, padding: 0, borderBottomColor: 'transparent', textTransform: 'none' }}
             value={league.leagueName}
             onChange={(e) => updateLeague((l) => { l.leagueName = e.target.value; })}
             aria-label="League name"
           />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="fl-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button className="fl-btn" onClick={() => importInput.current && importInput.current.click()}>
             Import
           </button>
@@ -1488,7 +1517,7 @@ function FantasyLeagueTracker() {
               {viewMode ? 'Edit mode' : 'Exit edit mode'}
             </button>
           )}
-          <div className="fl-mono" style={{ fontSize: 11, color: 'var(--ink-faint)', minWidth: 70, textAlign: 'right' }}>
+          <div className="fl-mono fl-header-status" style={{ fontSize: 11, color: 'var(--ink-faint)', minWidth: 70, textAlign: 'right' }}>
             {IS_STATIC_SITE && publishedText() && `updated ${publishedText()}`}
             {saveStatus === 'saving' && 'saving...'}
             {saveStatus === 'saved' && 'all changes saved'}
@@ -1595,7 +1624,7 @@ function YearView({ year, activeTab, setActiveTab, updateLeague, onRemoveYear, r
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1.5px solid var(--divider)', marginBottom: 18 }}>
-        <div style={{ display: 'flex' }}>
+        <div className="fl-subtabs">
           <button className={`fl-subtab${activeTab === 'standings' ? ' active' : ''}`} onClick={() => setActiveTab('standings')}>Standings</button>
           <button className={`fl-subtab${activeTab === 'games' ? ' active' : ''}`} onClick={() => setActiveTab('games')}>Game log</button>
           <button className={`fl-subtab${activeTab === 'draft' ? ' active' : ''}`} onClick={() => setActiveTab('draft')}>Draft</button>
@@ -1619,7 +1648,7 @@ function YearView({ year, activeTab, setActiveTab, updateLeague, onRemoveYear, r
       </div>
 
       {activeTab === 'standings' && <StandingsTab year={year} updateLeague={updateLeague} readOnly={readOnly} />}
-      {activeTab === 'games' && <GamesTab year={year} updateLeague={updateLeague} />}
+      {activeTab === 'games' && <GamesTab year={year} updateLeague={updateLeague} readOnly={readOnly} />}
       {activeTab === 'draft' && <DraftTab year={year} updateLeague={updateLeague} />}
       {activeTab === 'playoffs' && <PlayoffsTab year={year} updateLeague={updateLeague} />}
       {activeTab === 'stats' && <StatsTab year={year} />}
@@ -1873,6 +1902,7 @@ function StandingsTab({ year, updateLeague, readOnly }) {
   const [leagueSort, setLeagueSort] = useState({ field: 'rank', dir: 'asc' });
   const [showChart, setShowChart] = useState(false);
   const [showWeekBar, setShowWeekBar] = useState(false);
+  const isPhone = useIsPhone();
   const sortLeagueBy = (field) => setLeagueSort((cur) => (
     cur.field === field
       ? { field, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
@@ -1989,6 +2019,12 @@ function StandingsTab({ year, updateLeague, readOnly }) {
     ? year
     : { ...year, weeks: year.weeks.filter((w) => (Number(w.weekNum) || 0) <= throughWeek) };
   const { leagueRank, divRank, statFor, winPctFor } = computeRanks(standingsYear, tiebreaker);
+  // On a phone in View mode the tables drop what they can spare: the division rank (rows are
+  // already in that order), the edit column, and ties when nobody has one.
+  const compact = isPhone && readOnly;
+  const showTies = !compact || year.divisions.some((d) => d.teams.some((t) => t.name && statFor(t.name).ties));
+  const showDivRank = !compact;
+  const showEditCol = !readOnly;
 
   return (
     <div>
@@ -2109,20 +2145,20 @@ function StandingsTab({ year, updateLeague, readOnly }) {
         <div className="fl-panel fl-panel-raised" style={{ padding: '14px 14px 8px', marginBottom: 16 }}>
           <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginBottom: 8 }}>Click a column header to sort.</div>
           <div className="fl-scroll-x">
-            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 560 }}>
+            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: compact ? 0 : 560 }}>
               <colgroup>
-                <col style={{ width: 52 }} />
-                <col style={{ width: 92 }} />
-                <col style={{ width: 40 }} />
-                <col style={{ width: 40 }} />
-                <col style={{ width: 40 }} />
-                <col style={{ width: 60 }} />
-                <col style={{ width: 96 }} />
-                <col style={{ width: 96 }} />
+                <col style={{ width: compact ? 34 : 52 }} />
+                <col style={{ width: compact ? 78 : 92 }} />
+                <col style={{ width: compact ? 26 : 40 }} />
+                <col style={{ width: compact ? 26 : 40 }} />
+                {showTies && <col style={{ width: compact ? 26 : 40 }} />}
+                <col style={{ width: compact ? 44 : 60 }} />
+                <col style={{ width: compact ? 60 : 96 }} />
+                <col style={{ width: compact ? 60 : 96 }} />
               </colgroup>
               <thead>
                 <tr>
-                  {[['Lg rk', 'rank'], ['Team', 'name'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].map(([label, field]) => (
+                  {[['Lg rk', 'rank'], ['Team', 'name'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].filter(([, field]) => showTies || field !== 'ties').map(([label, field]) => (
                     <SortableTh
                       key={field}
                       label={label}
@@ -2164,7 +2200,7 @@ function StandingsTab({ year, updateLeague, readOnly }) {
                         <td className="fl-field-name" style={{ fontSize: 13, fontWeight: 600, padding: '6px 4px' }}>{t.name || '—'}</td>
                         <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.wins}</td>
                         <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.losses}</td>
-                        <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.ties}</td>
+                        {showTies && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.ties}</td>}
                         <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{fmtPct(winPctFor(t.name))}</td>
                         <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{formatScore(s.pf)}</td>
                         <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{formatScore(s.pa)}</td>
@@ -2192,31 +2228,31 @@ function StandingsTab({ year, updateLeague, readOnly }) {
             </button>
           </div>
           <div className="fl-scroll-x">
-            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 620 }}>
+            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: compact ? 0 : 620 }}>
               <colgroup>
-                <col style={{ width: 52 }} />
-                <col style={{ width: 52 }} />
-                <col style={{ width: 92 }} />
-                <col style={{ width: 40 }} />
-                <col style={{ width: 40 }} />
-                <col style={{ width: 40 }} />
-                <col style={{ width: 60 }} />
-                <col style={{ width: 96 }} />
-                <col style={{ width: 96 }} />
-                <col style={{ width: 32 }} />
+                {showDivRank && <col style={{ width: 52 }} />}
+                <col style={{ width: compact ? 34 : 52 }} />
+                <col style={{ width: compact ? 78 : 92 }} />
+                <col style={{ width: compact ? 26 : 40 }} />
+                <col style={{ width: compact ? 26 : 40 }} />
+                {showTies && <col style={{ width: compact ? 26 : 40 }} />}
+                <col style={{ width: compact ? 44 : 60 }} />
+                <col style={{ width: compact ? 60 : 96 }} />
+                <col style={{ width: compact ? 60 : 96 }} />
+                {showEditCol && <col style={{ width: 32 }} />}
               </colgroup>
               <thead>
                 <tr>
-                  <th>Div rk</th>
+                  {showDivRank && <th>Div rk</th>}
                   <th>Lg rk</th>
                   <th className="fl-th-left">Team</th>
                   <th>W</th>
                   <th>L</th>
-                  <th>T</th>
+                  {showTies && <th>T</th>}
                   <th>Win%</th>
                   <th>PF</th>
                   <th>PA</th>
-                  <th></th>
+                  {showEditCol && <th></th>}
                 </tr>
               </thead>
               <tbody>
@@ -2226,13 +2262,15 @@ function StandingsTab({ year, updateLeague, readOnly }) {
                   const lRank = t.name ? leagueRank[t.id] : null;
                   return (
                     <tr key={t.id}>
-                      <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: dRank === 1 ? 'var(--gold)' : 'var(--ink)' }}>
-                        {dRank || '-'}
-                      </td>
+                      {showDivRank && (
+                        <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: dRank === 1 ? 'var(--gold)' : 'var(--ink)' }}>
+                          {dRank || '-'}
+                        </td>
+                      )}
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: lRank === 1 ? 'var(--gold)' : 'var(--ink)' }}>
                         {lRank || '-'}
                       </td>
-                      <td style={{ minWidth: 92, width: 92 }}>
+                      <td>
                         <select
                           className="fl-field fl-field-name"
                           style={{ cursor: 'pointer' }}
@@ -2245,11 +2283,11 @@ function StandingsTab({ year, updateLeague, readOnly }) {
                       </td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.wins}</td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.losses}</td>
-                      <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.ties}</td>
+                      {showTies && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{s.ties}</td>}
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{fmtPct(winPctFor(t.name))}</td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{formatScore(s.pf)}</td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 600 }}>{formatScore(s.pa)}</td>
-                      <td><button className="fl-icon-btn" onClick={() => removeTeam(div.id, t.id)} aria-label="Delete team"><Trash2 size={13} /></button></td>
+                      {showEditCol && <td><button className="fl-icon-btn" onClick={() => removeTeam(div.id, t.id)} aria-label="Delete team"><Trash2 size={13} /></button></td>}
                     </tr>
                   );
                 })}
@@ -2272,8 +2310,12 @@ function StandingsTab({ year, updateLeague, readOnly }) {
   );
 }
 
-function GamesTab({ year, updateLeague }) {
+function GamesTab({ year, updateLeague, readOnly }) {
   const teamNames = getYearTeamNames(year);
+  // Phones in View mode: no spacer/delete columns and narrower team columns, so it fits.
+  const compact = useIsPhone() && readOnly;
+  const teamW = compact ? 96 : 150;
+  const scoreW = compact ? 62 : 72;
   const [setupWeeks, setSetupWeeks] = useState('13');
   const [setupGamesPerWeek, setSetupGamesPerWeek] = useState('5');
 
@@ -2391,23 +2433,23 @@ function GamesTab({ year, updateLeague }) {
               <div style={{ fontSize: 12.5, color: 'var(--ink-faint)', padding: '4px 4px 10px' }}>No games logged for this week yet.</div>
             ) : (
               <div className="fl-scroll-x">
-                <table className="fl-table fl-gamelog-table" style={{ tableLayout: 'fixed', width: 508, margin: '0 auto' }}>
+                <table className="fl-table fl-gamelog-table" style={{ tableLayout: 'fixed', width: compact ? 2 * teamW + 2 * scoreW : 508, margin: '0 auto' }}>
                   <colgroup>
-                    <col style={{ width: 32 }} />
-                    <col style={{ width: 150 }} />
-                    <col style={{ width: 72 }} />
-                    <col style={{ width: 72 }} />
-                    <col style={{ width: 150 }} />
-                    <col style={{ width: 32 }} />
+                    {!compact && <col style={{ width: 32 }} />}
+                    <col style={{ width: teamW }} />
+                    <col style={{ width: scoreW }} />
+                    <col style={{ width: scoreW }} />
+                    <col style={{ width: teamW }} />
+                    {!compact && <col style={{ width: 32 }} />}
                   </colgroup>
                   <thead>
                     <tr>
-                      <th></th>
+                      {!compact && <th></th>}
                       <th style={{ textAlign: 'right' }}>Team</th>
                       <th>Score</th>
                       <th>Score</th>
                       <th className="fl-th-left">Team</th>
-                      <th></th>
+                      {!compact && <th></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -2426,7 +2468,7 @@ function GamesTab({ year, updateLeague }) {
                       const optionsForB = teamNames.filter((n) => n === g.teamB || (!usedInWeek.has(n) && n !== g.teamA));
                       return (
                         <tr key={g.id}>
-                          <td></td>
+                          {!compact && <td></td>}
                           <td>
                             <select
                               className="fl-field fl-field-name fl-select-right"
@@ -2451,7 +2493,7 @@ function GamesTab({ year, updateLeague }) {
                               {optionsForB.map((n) => <option key={n} value={n}>{n}</option>)}
                             </select>
                           </td>
-                          <td><button className="fl-icon-btn" onClick={() => removeGame(week.id, g.id)} aria-label="Delete game"><Trash2 size={13} /></button></td>
+                          {!compact && <td><button className="fl-icon-btn" onClick={() => removeGame(week.id, g.id)} aria-label="Delete game"><Trash2 size={13} /></button></td>}
                         </tr>
                       );
                     })}
@@ -3333,15 +3375,16 @@ function computeTeamDraft(year, team) {
 }
 
 function TeamDraftTable({ picks }) {
+  const isPhone = useIsPhone();
   if (picks.length === 0) return <div style={{ fontSize: 12.5, color: 'var(--ink-faint)', padding: '6px 0' }}>No draft entered for this team.</div>;
   return (
     <div className="fl-scroll-x">
-      <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 380, maxWidth: 520 }}>
+      <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: isPhone ? 0 : 380, maxWidth: 520 }}>
         <colgroup>
-          <col style={{ width: 90 }} />
-          <col style={{ width: 200 }} />
-          <col style={{ width: 56 }} />
-          <col style={{ width: 56 }} />
+          <col style={{ width: isPhone ? 78 : 90 }} />
+          <col style={{ width: isPhone ? undefined : 200 }} />
+          <col style={{ width: isPhone ? 44 : 56 }} />
+          <col style={{ width: isPhone ? 44 : 56 }} />
         </colgroup>
         <thead>
           <tr>
@@ -3573,7 +3616,10 @@ function TeamsTab({ year }) {
 
 // A team's games for one season (regular season, then playoffs), as listed by
 // computeTeamSchedule and computeTeamPlayoffSchedule.
+const SHORT_ROUND_LABELS = { Quarterfinals: 'QF', Semifinals: 'SF', Championship: 'Final' };
+
 function ScheduleTable({ schedule }) {
+  const isPhone = useIsPhone();
   if (schedule.length === 0) {
     return <div style={{ fontSize: 12.5, color: 'var(--ink-faint)' }}>No games logged for this team yet.</div>;
   }
@@ -3589,30 +3635,32 @@ function ScheduleTable({ schedule }) {
   });
   return (
     <div className="fl-scroll-x">
-      <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 460, maxWidth: 590 }}>
+      <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: isPhone ? 0 : 460, maxWidth: 590 }}>
         <colgroup>
-          <col style={{ width: 96 }} />
-          <col style={{ width: 110 }} />
-          <col style={{ width: 130 }} />
-          <col style={{ width: 60 }} />
-          <col style={{ width: 70 }} />
+          <col style={{ width: isPhone ? 52 : 96 }} />
+          <col style={{ width: isPhone ? 76 : 110 }} />
+          <col style={{ width: isPhone ? 112 : 130 }} />
+          <col style={{ width: isPhone ? 40 : 60 }} />
+          <col style={{ width: isPhone ? 46 : 70 }} />
         </colgroup>
         <thead>
           <tr>
             <th>Week</th>
-            <th className="fl-th-left">Opponent</th>
+            <th className="fl-th-left">{isPhone ? 'Opp' : 'Opponent'}</th>
             <th>Score</th>
-            <th>Result</th>
-            <th>Record</th>
+            <th>{isPhone ? 'W/L' : 'Result'}</th>
+            <th>{isPhone ? 'Rec' : 'Record'}</th>
           </tr>
         </thead>
         <tbody>
           {schedule.map((row, i) => (
             <tr key={i} style={row.isPlayoff ? { background: 'var(--gold-bg)' } : undefined}>
-              <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{row.weekLabel}</td>
-              <td style={{ fontSize: 13, fontWeight: 600 }}>{row.isBye ? '—' : (row.opponent || '—')}</td>
               <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>
-                {row.isBye || row.isUpcoming ? '—' : `${formatScore(row.own)} - ${formatScore(row.opp)}`}
+                {isPhone ? (SHORT_ROUND_LABELS[row.weekLabel] || row.weekLabel.replace(/^Week /, 'Wk ').replace(/^Round /, 'R')) : row.weekLabel}
+              </td>
+              <td style={{ fontSize: 13, fontWeight: 600 }}>{row.isBye ? '—' : (row.opponent || '—')}</td>
+              <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5, whiteSpace: 'nowrap' }}>
+                {row.isBye || row.isUpcoming ? '—' : `${formatScore(row.own)}${isPhone ? '-' : ' - '}${formatScore(row.opp)}`}
               </td>
               <td
                 className="fl-mono"
@@ -3725,6 +3773,7 @@ function SortableTh({ label, field, sortField, sortDir, onSort, alignLeft }) {
 
 // Every season's Stats-tab superlatives side by side, one row per season.
 function SeasonSuperlatives({ league }) {
+  const isPhone = useIsPhone();
   const seasons = [...league.years].sort((a, b) => a.year - b.year);
   if (seasons.length === 0) return <div className="fl-empty">No seasons yet.</div>;
 
@@ -3737,6 +3786,37 @@ function SeasonSuperlatives({ league }) {
     ['Lowest season scorer', (s) => [s.lowScorer, s.lowScorer && `${formatScore(s.lowScorerPf)} pts`]],
     ['Lowest single game', (s) => [s.lowGame && s.lowGame.name, s.lowGame && `${formatScore(s.lowGame.score)} pts (${s.lowGame.label})`]],
   ];
+
+  // Phones: one card per season (newest first) instead of a very wide table.
+  if (isPhone) {
+    return (
+      <div>
+        <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginBottom: 8 }}>
+          The same superlatives shown on each season's Stats tab. A dash means it isn't decided yet.
+        </div>
+        {[...seasons].reverse().map((y) => {
+          const s = computeSeasonStats(y);
+          return (
+            <div key={y.id} className="fl-panel fl-panel-raised" style={{ padding: '10px 12px', marginBottom: 10 }}>
+              <div className="fl-display" style={{ fontSize: 17, marginBottom: 6 }}>{y.year}</div>
+              {columns.map(([label, get]) => {
+                const [name, detail] = get(s);
+                return (
+                  <div key={label} style={{ display: 'flex', gap: 10, padding: '4px 0', borderTop: '1px solid var(--divider)', alignItems: 'baseline' }}>
+                    <div style={{ flex: '0 0 116px', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-faint)' }}>{label}</div>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: name ? 'var(--ink)' : 'var(--ink-faint)' }}>{name || '—'}</span>
+                      {detail && <span className="fl-mono" style={{ fontSize: 11, color: 'var(--ink-soft)', marginLeft: 6 }}>{detail}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div className="fl-panel fl-panel-raised" style={{ padding: '10px 14px' }}>
@@ -4687,8 +4767,17 @@ function computeTeamSeasons(league, team) {
   });
 }
 
+// Shorter playoff results for phones: "Lost in Quarterfinals" -> "Lost QF".
+function shortPlayoffResult(p) {
+  if (p === 'Missed playoffs') return 'Missed';
+  if (p === 'Season in progress') return 'In progress';
+  const m = /^Lost in (.+)$/.exec(p);
+  return m ? `Lost ${SHORT_ROUND_LABELS[m[1]] || m[1].replace(/^Round /, 'R')}` : p;
+}
+
 function TeamSeasonsTable({ seasons, league, team }) {
   const [openYear, setOpenYear] = useState(null);
+  const isPhone = useIsPhone();
   const resultColor = (p) => (p === 'Champion' ? 'var(--gold)' : p === 'Runner-up' ? 'var(--turf-dark)' : p === 'Missed playoffs' ? 'var(--ink-faint)' : 'var(--ink)');
   return (
     <div className="fl-panel fl-panel-raised" style={{ padding: '12px 14px', marginBottom: 16 }}>
@@ -4697,16 +4786,16 @@ function TeamSeasonsTable({ seasons, league, team }) {
         Record, points and finishes are regular season; the last columns are the playoffs. Click a season to see its full schedule.
       </div>
       <div className="fl-scroll-x">
-        <table className="fl-table" style={{ minWidth: 640 }}>
+        <table className="fl-table" style={{ minWidth: isPhone ? 0 : 640 }}>
           <thead>
             <tr>
               <th className="fl-th-left">Season</th>
               <th>Record</th>
-              <th>Win%</th>
+              {!isPhone && <th>Win%</th>}
               <th>PF</th>
-              <th>PA</th>
-              <th>Division</th>
-              <th>League</th>
+              {!isPhone && <th>PA</th>}
+              <th>{isPhone ? 'Div' : 'Division'}</th>
+              <th>{isPhone ? 'Lg' : 'League'}</th>
               <th>Seed</th>
               <th className="fl-th-left">Playoffs</th>
             </tr>
@@ -4724,21 +4813,21 @@ function TeamSeasonsTable({ seasons, league, team }) {
                   {s.year}
                 </td>
                 <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5, fontWeight: 700 }}>{`${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}`}</td>
-                <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{fmtPct(s.winPct)}</td>
+                {!isPhone && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{fmtPct(s.winPct)}</td>}
                 <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{formatScore(s.pf)}</td>
-                <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{formatScore(s.pa)}</td>
+                {!isPhone && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{formatScore(s.pa)}</td>}
                 <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }} title={s.divName}>
-                  {s.divRank ? `${ordinal(s.divRank)} of ${s.divTeams}` : '—'}
+                  {s.divRank ? (isPhone ? ordinal(s.divRank) : `${ordinal(s.divRank)} of ${s.divTeams}`) : '—'}
                 </td>
                 <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5, fontWeight: 700 }}>
-                  {s.leagueRank ? `${ordinal(s.leagueRank)} of ${s.leagueTeams}` : '—'}
+                  {s.leagueRank ? (isPhone ? ordinal(s.leagueRank) : `${ordinal(s.leagueRank)} of ${s.leagueTeams}`) : '—'}
                 </td>
                 <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12.5 }}>{s.seed || '—'}</td>
-                <td style={{ fontSize: 12.5, fontWeight: 700, color: resultColor(s.playoffs) }}>{s.playoffs}</td>
+                <td style={{ fontSize: 12.5, fontWeight: 700, color: resultColor(s.playoffs), whiteSpace: 'nowrap' }}>{isPhone ? shortPlayoffResult(s.playoffs) : s.playoffs}</td>
               </tr>
               {openYear === s.year && (
                 <tr>
-                  <td colSpan={9} style={{ padding: '4px 8px 12px 22px', background: 'var(--panel)' }}>
+                  <td colSpan={isPhone ? 7 : 9} style={{ padding: isPhone ? '4px 0 10px' : '4px 8px 12px 22px', background: 'var(--panel)' }}>
                     <ScheduleTable schedule={teamScheduleFor(league.years.find((y) => y.year === s.year), team)} />
                   </td>
                 </tr>
@@ -4753,6 +4842,7 @@ function TeamSeasonsTable({ seasons, league, team }) {
 }
 
 function MatchupHistory({ games, team, opponent }) {
+  const isPhone = useIsPhone();
   if (games.length === 0) {
     return <div style={{ fontSize: 12, color: 'var(--ink-faint)', padding: '6px 0' }}>No games in this view.</div>;
   }
@@ -4770,9 +4860,9 @@ function MatchupHistory({ games, team, opponent }) {
         {games.map((g, i) => (
           <tr key={i} style={g.playoff ? { background: 'var(--gold-bg)' } : undefined}>
             <td className="fl-mono" style={{ fontSize: 12 }}>{g.year}</td>
-            <td style={{ fontSize: 12 }}>{g.label}</td>
-            <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12 }}>
-              {team} {formatScore(g.own)} – {formatScore(g.opp)} {opponent}
+            <td style={{ fontSize: 12 }}>{isPhone ? (SHORT_ROUND_LABELS[g.label] || g.label.replace(/^Week /, 'Wk ')) : g.label}</td>
+            <td className="fl-mono" style={{ textAlign: 'center', fontSize: 12, whiteSpace: 'nowrap' }}>
+              {isPhone ? `${formatScore(g.own)} – ${formatScore(g.opp)}` : `${team} ${formatScore(g.own)} – ${formatScore(g.opp)} ${opponent}`}
             </td>
             <td style={{ fontSize: 12, fontWeight: 800, color: g.winner === team ? 'var(--turf-dark)' : g.winner ? 'var(--rust)' : 'var(--ink-soft)' }}>
               {g.winner || 'Tie'}
@@ -4790,12 +4880,15 @@ function TeamCareerStats({ league }) {
   const [mode, setMode] = useState('combined');
   const [sort, setSort] = useState({ field: 'name', dir: 'asc' });
   const [openOpponent, setOpenOpponent] = useState(null);
+  const isPhone = useIsPhone();
   const team = selected && allTeams.includes(selected) ? selected : allTeams[0];
 
   if (!team) return <div className="fl-empty">No teams yet.</div>;
 
   const career = computeAllTimeStandings(league, mode).find((r) => r.name === team);
   const h2h = computeHeadToHead(league, team, mode);
+  // The T column only shows when there's a tie to show (always on wider screens).
+  const h2hTies = !isPhone || h2h.some((r) => r.ties);
   const seasonsPlayed = (computeAllTimeStandings(league, 'combined').find((r) => r.name === team) || { seasons: 0 }).seasons;
   const titleYears = [];
   const runnerUpYears = [];
@@ -4898,20 +4991,20 @@ function TeamCareerStats({ league }) {
           <div style={{ fontSize: 12.5, color: 'var(--ink-faint)', padding: '6px 0' }}>No games in this view.</div>
         ) : (
           <div className="fl-scroll-x">
-            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 560 }}>
+            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: isPhone ? 0 : 560 }}>
               <colgroup>
-                <col style={{ width: 110 }} />
-                <col style={{ width: 58 }} />
-                <col style={{ width: 44 }} />
-                <col style={{ width: 44 }} />
-                <col style={{ width: 44 }} />
-                <col style={{ width: 62 }} />
-                <col style={{ width: 96 }} />
-                <col style={{ width: 96 }} />
+                <col style={{ width: isPhone ? 80 : 110 }} />
+                <col style={{ width: isPhone ? 28 : 58 }} />
+                <col style={{ width: isPhone ? 28 : 44 }} />
+                <col style={{ width: isPhone ? 28 : 44 }} />
+                {h2hTies && <col style={{ width: isPhone ? 26 : 44 }} />}
+                <col style={{ width: isPhone ? 44 : 62 }} />
+                <col style={{ width: isPhone ? 60 : 96 }} />
+                <col style={{ width: isPhone ? 60 : 96 }} />
               </colgroup>
               <thead>
                 <tr>
-                  {[['Opponent', 'name'], ['Games', 'games'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].map(([label, field]) => (
+                  {[[isPhone ? 'Opp' : 'Opponent', 'name'], [isPhone ? 'G' : 'Games', 'games'], ['W', 'wins'], ['L', 'losses'], ['T', 'ties'], ['Win%', 'winPct'], ['PF', 'pf'], ['PA', 'pa']].filter(([, field]) => h2hTies || field !== 'ties').map(([label, field]) => (
                     <SortableTh key={field} label={label} field={field} sortField={sort.field} sortDir={sort.dir} onSort={sortBy} alignLeft={field === 'name'} />
                   ))}
                 </tr>
@@ -4931,7 +5024,7 @@ function TeamCareerStats({ league }) {
                     <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.games}</td>
                     <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 700 }}>{r.wins}</td>
                     <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 700 }}>{r.losses}</td>
-                    <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.ties}</td>
+                    {h2hTies && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.ties}</td>}
                     <td
                       className="fl-mono"
                       style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: r.winPct > 0.5 ? 'var(--turf-dark)' : r.winPct < 0.5 ? 'var(--rust)' : 'var(--ink-soft)' }}
@@ -4943,7 +5036,7 @@ function TeamCareerStats({ league }) {
                   </tr>
                   {openOpponent === r.name && (
                     <tr>
-                      <td colSpan={8} style={{ padding: '4px 8px 12px 22px', background: 'var(--panel)' }}>
+                      <td colSpan={h2hTies ? 8 : 7} style={{ padding: isPhone ? '4px 0 10px' : '4px 8px 12px 22px', background: 'var(--panel)' }}>
                         <MatchupHistory games={computeMatchupHistory(league, team, r.name, mode)} team={team} opponent={r.name} />
                       </td>
                     </tr>
@@ -5083,6 +5176,7 @@ function CareerStatsTab({ league }) {
   const [sortDir, setSortDir] = useState('desc');
   const [standingsMode, setStandingsMode] = useState('combined');
   const [leagueSub, setLeagueSub] = useState('superlatives');
+  const isPhone = useIsPhone();
   // All-Time Standings season range; null means every season.
   const [yearRange, setYearRange] = useState(null);
   const seasonYears = Array.from(new Set(league.years.map((y) => y.year))).sort((a, b) => a - b);
@@ -5101,6 +5195,7 @@ function CareerStatsTab({ league }) {
     }
   };
 
+  const allTimeTies = !isPhone || allTime.some((r) => r.ties);
   const sortedAllTime = [...allTime].sort((a, b) => {
     let cmp;
     if (sortField === 'name') cmp = a.name.localeCompare(b.name);
@@ -5110,7 +5205,7 @@ function CareerStatsTab({ league }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', borderBottom: '1.5px solid var(--divider)', marginBottom: 18 }}>
+      <div className="fl-subtabs" style={{ borderBottom: '1.5px solid var(--divider)', marginBottom: 18 }}>
         <button className={`fl-subtab${subtab === 'standings' ? ' active' : ''}`} onClick={() => setSubtab('standings')}>All-Time Standings</button>
         <button className={`fl-subtab${subtab === 'draft' ? ' active' : ''}`} onClick={() => setSubtab('draft')}>Draft Stats</button>
         <button className={`fl-subtab${subtab === 'league' ? ' active' : ''}`} onClick={() => setSubtab('league')}>League Stats</button>
@@ -5121,7 +5216,10 @@ function CareerStatsTab({ league }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
           <span style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-faint)' }}>Games</span>
           <div style={{ display: 'inline-flex', border: '1px solid var(--rule)', borderRadius: 3, overflow: 'hidden' }}>
-            {[['combined', 'Regular season + playoffs'], ['regular', 'Regular season'], ['playoffs', 'Playoffs']].map(([mode, label], i) => (
+            {(isPhone
+              ? [['combined', 'All games'], ['regular', 'Regular'], ['playoffs', 'Playoffs']]
+              : [['combined', 'Regular season + playoffs'], ['regular', 'Regular season'], ['playoffs', 'Playoffs']]
+            ).map(([mode, label], i) => (
               <button
                 key={mode}
                 className="fl-keep-in-view"
@@ -5156,27 +5254,27 @@ function CareerStatsTab({ league }) {
           <div className="fl-panel fl-panel-raised" style={{ padding: '10px 14px' }}>
             <div style={{ fontSize: 11, color: 'var(--ink-faint)', marginBottom: 8 }}>Click a column header to sort.</div>
             <div className="fl-scroll-x">
-              <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 560 }}>
+              <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: isPhone ? 0 : 560 }}>
                 <colgroup>
-                  <col style={{ width: 100 }} />
-                  <col style={{ width: 70 }} />
-                  <col style={{ width: 40 }} />
-                  <col style={{ width: 40 }} />
-                  <col style={{ width: 40 }} />
-                  <col style={{ width: 60 }} />
-                  <col style={{ width: 96 }} />
-                  <col style={{ width: 96 }} />
+                  <col style={{ width: isPhone ? 70 : 100 }} />
+                  <col style={{ width: isPhone ? 34 : 70 }} />
+                  <col style={{ width: isPhone ? 32 : 40 }} />
+                  <col style={{ width: isPhone ? 32 : 40 }} />
+                  {allTimeTies && <col style={{ width: isPhone ? 26 : 40 }} />}
+                  <col style={{ width: isPhone ? 44 : 60 }} />
+                  <col style={{ width: isPhone ? 66 : 96 }} />
+                  {!isPhone && <col style={{ width: 96 }} />}
                 </colgroup>
                 <thead>
                   <tr>
                     <SortableTh label="Team" field="name" sortField={sortField} sortDir={sortDir} onSort={handleSort} alignLeft />
-                    <SortableTh label={standingsMode === 'playoffs' ? 'Playoff apps' : 'Seasons'} field="seasons" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
+                    <SortableTh label={isPhone ? (standingsMode === 'playoffs' ? 'Apps' : 'Szn') : (standingsMode === 'playoffs' ? 'Playoff apps' : 'Seasons')} field="seasons" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
                     <SortableTh label="W" field="wins" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
                     <SortableTh label="L" field="losses" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
-                    <SortableTh label="T" field="ties" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
+                    {allTimeTies && <SortableTh label="T" field="ties" sortField={sortField} sortDir={sortDir} onSort={handleSort} />}
                     <SortableTh label="Win%" field="winPct" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
                     <SortableTh label="PF" field="pf" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
-                    <SortableTh label="PA" field="pa" sortField={sortField} sortDir={sortDir} onSort={handleSort} />
+                    {!isPhone && <SortableTh label="PA" field="pa" sortField={sortField} sortDir={sortDir} onSort={handleSort} />}
                   </tr>
                 </thead>
                 <tbody>
@@ -5186,10 +5284,10 @@ function CareerStatsTab({ league }) {
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.seasons}</td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.wins}</td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.losses}</td>
-                      <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.ties}</td>
+                      {allTimeTies && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{r.ties}</td>}
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{fmtPct(r.winPct)}</td>
                       <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{formatScore(r.pf)}</td>
-                      <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{formatScore(r.pa)}</td>
+                      {!isPhone && <td className="fl-mono" style={{ textAlign: 'center', fontSize: 13 }}>{formatScore(r.pa)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -5202,11 +5300,11 @@ function CareerStatsTab({ league }) {
       {subtab === 'draft' && (
         <div className="fl-panel fl-panel-raised" style={{ padding: '10px 14px' }}>
           <div className="fl-scroll-x">
-            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: 480 }}>
+            <table className="fl-table" style={{ tableLayout: 'fixed', minWidth: isPhone ? 0 : 480 }}>
               <colgroup>
-                <col style={{ width: 100 }} />
+                <col style={{ width: isPhone ? 74 : 100 }} />
                 <col />
-                <col style={{ width: 70 }} />
+                <col style={{ width: isPhone ? 48 : 70 }} />
               </colgroup>
               <thead>
                 <tr>
