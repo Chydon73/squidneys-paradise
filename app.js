@@ -1703,7 +1703,21 @@ function FantasyLeagueTracker() {
     style: {
       padding: '20px 16px 60px'
     },
-    onBlur: refreshPlayerIndex
+    onBlur: refreshPlayerIndex,
+    onFocusCapture: e => {
+      // View mode is read-only: a field reached by Tab or by clicking its label can't be edited.
+      // (Blurring during the focus event itself doesn't stick, so it happens right after.)
+      const t = e.target;
+      if (viewMode && isLockedField(t)) setTimeout(() => t.blur(), 0);
+    },
+    onKeyDownCapture: e => {
+      if (viewMode && isLockedField(e.target) && e.key !== 'Tab') e.preventDefault();
+    },
+    onChangeCapture: e => {
+      // Last line of defense (paste, phone keyboards...): the change never reaches the field's
+      // handler, so the league isn't touched and the field snaps back.
+      if (viewMode && isLockedField(e.target)) e.stopPropagation();
+    }
   }, /*#__PURE__*/React.createElement("style", null, FONT_STYLES), /*#__PURE__*/React.createElement("datalist", {
     id: PLAYER_LIST_ID
   }, (playerIndex ? playerIndex.list : []).map(p => /*#__PURE__*/React.createElement("option", {
@@ -4503,7 +4517,7 @@ function TradesTab({
     }
   }, "Date"), /*#__PURE__*/React.createElement("input", {
     type: "date",
-    className: "fl-mono",
+    className: "fl-mono fl-edit-only",
     value: trade.date,
     onChange: e => updateTradeDate(trade.id, e.target.value),
     style: {
@@ -4513,7 +4527,12 @@ function TradesTab({
       fontSize: 12.5,
       background: 'var(--panel)'
     }
-  })), /*#__PURE__*/React.createElement("button", {
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "fl-mono fl-view-only",
+    style: {
+      fontSize: 12.5
+    }
+  }, formatTradeDate(trade.date))), /*#__PURE__*/React.createElement("button", {
     className: "fl-icon-btn",
     style: {
       width: 22,
@@ -4652,6 +4671,17 @@ function computeTeamTrades(year, teamName) {
 function formatTradeAssetList(list) {
   if (!list || list.length === 0) return '—';
   return list.map(a => a.kind === 'waiver' ? `$${a.amount} FAAB` : `${a.player || 'Unnamed player'}${a.position ? ` (${a.position}${a.nflTeam ? ` - ${a.nflTeam}` : ''})` : ''}`).join(', ');
+}
+
+// A form field that View mode keeps read-only (everything except the fl-keep-in-view controls).
+function isLockedField(el) {
+  return !!(el && el.matches && el.matches('input, select, textarea') && !el.classList.contains('fl-keep-in-view'));
+}
+
+// "2025-10-20" -> "10/20/2025", the way the date box shows it.
+function formatTradeDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? `${m[2]}/${m[3]}/${m[1]}` : iso || 'No date';
 }
 
 // One trade from `team`'s side: who it was with, and what they got and gave up.
